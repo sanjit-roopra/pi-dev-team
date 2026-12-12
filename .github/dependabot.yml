@@ -12,13 +12,5 @@ updates:
       actions:
         patterns: ['*']
 
-  # Test fixture for /property-based-testing. The package itself has only peer dependencies.
-  - package-ecosystem: npm
-    directory: /skills/property-based-testing/fixtures/js-roundtrip
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 7
-    groups:
-      fixture:
-        patterns: ['*']
+  # No npm entry: the package has only peer dependencies, and the property-based-testing fixture commits its
+  # node_modules, which Dependabot would leave behind when it bumps the lockfile.
