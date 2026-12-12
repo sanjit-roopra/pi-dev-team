@@ -12,5 +12,17 @@ updates:
       actions:
         patterns: ['*']
 
-  # No npm entry: the package has only peer dependencies, and the property-based-testing fixture commits its
-  # node_modules, which Dependabot would leave behind when it bumps the lockfile.
+  # The property-based-testing fixture. The package itself has only peer dependencies.
+  - package-ecosystem: npm
+    directory: /skills/property-based-testing/fixtures/js-roundtrip
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    # These two are committed under node_modules, which Dependabot does not update. Bump them by hand.
+    ignore:
+      - dependency-name: fast-check
+      - dependency-name: pure-rand
+    groups:
+      fixture:
+        patterns: ['*']
