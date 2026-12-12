@@ -1,0 +1,34 @@
+name: Install safe-chain
+description: >-
+  Wrap npm, npx and the other package managers with Aikido safe-chain, so every later install in the job is checked
+  for malware and skips versions younger than 48 hours.
+runs:
+  using: composite
+  steps:
+    # To upgrade: take the version and the installer checksum from https://github.com/AikidoSec/safe-chain#usage-in-cicd.
+    # The installer pins its own version and checks the binary's checksum.
+    - name: Install safe-chain
+      shell: sh
+      env:
+        SAFE_CHAIN_VERSION: 1.5.31
+        INSTALLER_SHA256: ab26b19f236e475fcde7d0c5ece39d981061c46babd02a31eb20ad016c86fb0b
+      run: |
+        set -eu
+        installer="$RUNNER_TEMP/install-safe-chain.sh"
+        curl -fsSL "https://github.com/AikidoSec/safe-chain/releases/download/$SAFE_CHAIN_VERSION/install-safe-chain.sh" \
+          -o "$installer"
+        echo "$INSTALLER_SHA256  $installer" | sha256sum -c -
+        sh "$installer" --ci
+        rm "$installer"
+    # The installer only warns when its setup fails. Fail here instead, so installs never run unprotected.
+    - name: Check npm and npx go through safe-chain
+      shell: sh
+      run: |
+        set -eu
+        for tool in npm npx; do
+          path="$(command -v "$tool")"
+          case "$path" in
+            *safe-chain*) echo "$tool -> $path" ;;
+            *) echo "safe-chain does not wrap $tool ($path)" >&2; exit 1 ;;
+          esac
+        done

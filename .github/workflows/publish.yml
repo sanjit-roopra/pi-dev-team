@@ -30,6 +30,7 @@ jobs:
       # Fail before anything is staged, not after: the release job needs this section.
       - name: Check CHANGELOG.md has a section for this version
         run: python3 devtools/changelog.py --section "${GITHUB_REF_NAME#v}" > /dev/null
+      - uses: ./.github/actions/safe-chain
       - name: Link pi packages for the unit tests
         run: |
           npm install -g @earendil-works/pi-coding-agent
