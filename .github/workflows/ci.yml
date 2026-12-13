@@ -4,8 +4,6 @@ on:
   pull_request:
   push:
     branches: [main]
-  # Started by update-safe-chain.yml: PRs it opens do not trigger pull_request.
-  workflow_dispatch:
 
 # A new push to the same PR or branch replaces the older run.
 concurrency:

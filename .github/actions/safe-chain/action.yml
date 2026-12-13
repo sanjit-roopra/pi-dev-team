@@ -11,7 +11,8 @@ inputs:
 runs:
   using: composite
   steps:
-    # .github/workflows/update-safe-chain.yml keeps RELEASE and INSTALLER_SHA256 up to date.
+    # .github/workflows/check-safe-chain.yml opens an issue when a newer release is out, with the command that updates
+    # RELEASE and INSTALLER_SHA256.
     # The installer pins its own version and checks the binary's checksum. Do not name the variable
     # SAFE_CHAIN_VERSION: the installer reads that name and switches to a deprecated install path.
     - name: Install safe-chain
