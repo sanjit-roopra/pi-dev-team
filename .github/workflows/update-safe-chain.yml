@@ -1,0 +1,85 @@
+name: Update safe-chain
+
+# Dependabot cannot update the safe-chain version in .github/actions/safe-chain, so this does.
+on:
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: update-safe-chain
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Finds the release, checks the installer's checksum, and tries it. It runs safe-chain, so it gets no write access.
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      release: ${{ steps.find.outputs.release }}
+      sha256: ${{ steps.find.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Find a newer release
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          found="$(.github/scripts/find-safe-chain-release.sh)"
+          [ -n "$found" ] || exit 0
+          release="${found% *}"
+          # One PR per release. If one was closed, do not open it again.
+          if [ "$(gh pr list --repo "$GITHUB_REPOSITORY" --head "update-safe-chain-$release" --state all --json number --jq length)" != 0 ]; then
+            echo "a PR for safe-chain $release already exists"
+            exit 0
+          fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "sha256=${found#* }" >> "$GITHUB_OUTPUT"
+      - name: Use the new release
+        if: steps.find.outputs.release != ''
+        env:
+          RELEASE: ${{ steps.find.outputs.release }}
+          SHA256: ${{ steps.find.outputs.sha256 }}
+        run: .github/scripts/set-safe-chain-release.sh "$RELEASE" "$SHA256"
+      # Installs the new release and checks it blocks Aikido's malware test package.
+      - if: steps.find.outputs.release != ''
+        uses: ./.github/actions/safe-chain
+
+  # Runs no third-party code, so it can hold write access.
+  pr:
+    needs: check
+    if: needs.check.outputs.release != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write # to start CI on the PR's branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Open a PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ needs.check.outputs.release }}
+          SHA256: ${{ needs.check.outputs.sha256 }}
+        run: |
+          set -eu
+          branch="update-safe-chain-$RELEASE"
+          .github/scripts/set-safe-chain-release.sh "$RELEASE" "$SHA256"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git commit -qam "Update safe-chain to $RELEASE"
+          git push -q origin "$branch"
+          gh pr create --head "$branch" --title "Update safe-chain to $RELEASE" --body "$(printf '%s\n\n%s\n' \
+            "Release notes: https://github.com/AikidoSec/safe-chain/releases/tag/$RELEASE" \
+            "The installer's checksum matches the one in Aikido's README, and the new release blocked Aikido's malware test package in the run that opened this PR.")"
+          # A PR opened with this workflow's token does not start CI by itself.
+          gh workflow run ci.yml --ref "$branch"
