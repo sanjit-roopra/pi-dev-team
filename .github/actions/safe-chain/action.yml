@@ -1,0 +1,67 @@
+name: Install safe-chain
+description: >-
+  Install Aikido safe-chain, which checks package installs for malware and skips versions younger than 48 hours.
+  By default it wraps npm, npx and the other package managers for every later step in the job.
+inputs:
+  wrap-path:
+    description: >-
+      'true' puts the wrappers on PATH for later steps. 'false' only installs safe-chain: run each install as
+      "$SAFE_CHAIN" npm install ..., and every other npm command runs unwrapped.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    # .github/workflows/check-safe-chain.yml opens an issue when a newer release is out, with the command that updates
+    # RELEASE and INSTALLER_SHA256.
+    # The installer pins its own version and checks the binary's checksum. Do not name the variable
+    # SAFE_CHAIN_VERSION: the installer reads that name and switches to a deprecated install path.
+    - name: Install safe-chain
+      shell: sh
+      env:
+        RELEASE: 1.5.31
+        INSTALLER_SHA256: ab26b19f236e475fcde7d0c5ece39d981061c46babd02a31eb20ad016c86fb0b
+        WRAP_PATH: ${{ inputs.wrap-path }}
+      run: |
+        set -eu
+        installer="$RUNNER_TEMP/install-safe-chain.sh"
+        curl -fsSL "https://github.com/AikidoSec/safe-chain/releases/download/$RELEASE/install-safe-chain.sh" \
+          -o "$installer"
+        echo "$INSTALLER_SHA256  $installer" | sha256sum -c -
+        if [ "$WRAP_PATH" = true ]; then
+          sh "$installer" --ci
+        else
+          # --ci adds the wrappers to $GITHUB_PATH. Point it at a scratch file so they stay off PATH.
+          GITHUB_PATH="$RUNNER_TEMP/safe-chain-unused-path" sh "$installer" --ci
+        fi
+        rm "$installer"
+        echo "SAFE_CHAIN=$HOME/.safe-chain/bin/safe-chain" >> "$GITHUB_ENV"
+    # The installer only warns when its setup fails. Fail here instead: try to install Aikido's harmless test package,
+    # which safe-chain reports as malware, and require it to be blocked.
+    - name: Check safe-chain blocks malware
+      shell: sh
+      env:
+        WRAP_PATH: ${{ inputs.wrap-path }}
+      run: |
+        set -eu
+        if [ "$WRAP_PATH" = true ]; then
+          for tool in npm npx; do
+            path="$(command -v "$tool")"
+            case "$path" in
+              *safe-chain*) echo "$tool -> $path" ;;
+              *) echo "safe-chain does not wrap $tool ($path)" >&2; exit 1 ;;
+            esac
+          done
+          set -- npm
+        else
+          set -- "$SAFE_CHAIN" npm
+        fi
+        probe="$RUNNER_TEMP/safe-chain-probe"
+        mkdir -p "$probe"
+        if "$@" install --prefix "$probe" --no-save safe-chain-test > "$probe.log" 2>&1; then
+          cat "$probe.log"; echo "safe-chain let its malware test package through" >&2; exit 1
+        fi
+        if ! grep -q 'Malicious changes detected' "$probe.log"; then
+          cat "$probe.log"; echo "the install failed, but not because safe-chain blocked it" >&2; exit 1
+        fi
+        echo "safe-chain blocked safe-chain-test"
+        rm -rf "$probe" "$probe.log"

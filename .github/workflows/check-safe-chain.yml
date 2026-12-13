@@ -1,0 +1,97 @@
+name: Check for a safe-chain update
+
+# Dependabot cannot see the safe-chain version in .github/actions/safe-chain. This opens an issue when a newer
+# release is out; updating stays a decision for a maintainer.
+on:
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: check-safe-chain
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Finds the release, checks the installer's checksum, and tries it. It runs safe-chain, so it gets no write access.
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      current: ${{ steps.find.outputs.current }}
+      release: ${{ steps.find.outputs.release }}
+      sha256: ${{ steps.find.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Find a newer release
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          found="$(.github/scripts/find-safe-chain-release.sh)"
+          [ -n "$found" ] || exit 0
+          {
+            echo "current=$(sed -nE 's/^ *RELEASE: *([0-9.]+) *$/\1/p' .github/actions/safe-chain/action.yml)"
+            echo "release=${found% *}"
+            echo "sha256=${found#* }"
+          } >> "$GITHUB_OUTPUT"
+      - name: Use the new release
+        if: steps.find.outputs.release != ''
+        env:
+          RELEASE: ${{ steps.find.outputs.release }}
+          SHA256: ${{ steps.find.outputs.sha256 }}
+        run: .github/scripts/set-safe-chain-release.sh "$RELEASE" "$SHA256"
+      # Installs the new release and checks it blocks Aikido's malware test package.
+      - if: steps.find.outputs.release != ''
+        uses: ./.github/actions/safe-chain
+
+  # Runs no third-party code, so it can hold write access to issues.
+  issue:
+    needs: check
+    if: needs.check.outputs.release != ''
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CURRENT: ${{ needs.check.outputs.current }}
+          RELEASE: ${{ needs.check.outputs.release }}
+          SHA256: ${{ needs.check.outputs.sha256 }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -eu
+          title="Update safe-chain to $RELEASE"
+          # One issue per release. If it was closed, the decision stands: do not open it again.
+          if [ "$(gh issue list --state all --search "\"$title\" in:title" --json title \
+                --jq "[.[] | select(.title == \"$title\")] | length")" != 0 ]; then
+            echo "an issue for safe-chain $RELEASE already exists"
+            exit 0
+          fi
+          body="$RUNNER_TEMP/issue.md"
+          cat > "$body" <<BODY
+          safe-chain [$RELEASE](https://github.com/AikidoSec/safe-chain/releases/tag/$RELEASE) is out. This repo pins $CURRENT in \`.github/actions/safe-chain/action.yml\`.
+
+          [This run]($RUN_URL) checked that the installer's checksum matches the one in Aikido's README, and that the release installs and blocks Aikido's malware test package.
+
+          To update, on a new branch run the line below, then open a PR:
+
+          \`\`\`sh
+          .github/scripts/set-safe-chain-release.sh $RELEASE $SHA256
+          \`\`\`
+          BODY
+          # Keep one open issue: an open one for an older release is moved to this release.
+          open="$(gh issue list --state open --search '"Update safe-chain to" in:title' --json number,title \
+            --jq '[.[] | select(.title | startswith("Update safe-chain to "))][0].number // empty')"
+          if [ -n "$open" ]; then
+            gh issue edit "$open" --title "$title" --body-file "$body"
+            gh issue comment "$open" --body "Moved to safe-chain $RELEASE."
+          else
+            gh issue create --title "$title" --body-file "$body"
+          fi
