@@ -37,11 +37,9 @@ describe('encode/decode round-trip property', () => {
 
 An invariant test follows the same `fc.assert(fc.property(<arbitrary>, (value) => <assertion>))` shape, with the arbitrary chosen from the target's parameter type the same narrow way Step 4.1's `_STRATEGY_BY_ANNOTATION` map picks a Hypothesis strategy (e.g. a `number[]` parameter → `fc.array(fc.integer())`; no recognized annotation → `fc.string()`).
 
-## Test determinism & the vendoring boundary
+## Test determinism
 
-`fast-check` (and its own only dependency, `pure-rand`) is **vendored into this fixture's checked-in `node_modules`** rather than installed live during a test run — this repo's deterministic-tooling standard, the same posture `chk_python_ceiling` takes as `exempt`-but-still-treated-as-blocking in [`.github/required-status-checks.json`](../../../../../../.github/required-status-checks.json). Both packages are pure JS with no native/platform-specific binaries (~1.8M total), so the vendored copy is byte-identical on every dev machine and CI runner. See [`fixtures/js-roundtrip/README.md`](../../fixtures/js-roundtrip/README.md) for the exact `git add -f` mechanics (the repo-root `.gitignore`'s blanket `node_modules/` rule otherwise excludes it, and a nested `.gitignore` cannot un-ignore a directory a parent `.gitignore` already excludes).
-
-`vitest` itself is **not** vendored — newer vitest pulls in platform-native binaries (`@rolldown/binding-<platform>`, `lightningcss-<platform>`) that would silently break on a different host OS/arch than whatever built the vendored copy (this repo's CI is `ubuntu-*`, but maintainers develop on macOS). Resolving `vitest` via `npx vitest run` is project-init's own normal live-install path for the project's test runner, unaffected by this skill's own vendoring requirement — that requirement is scoped to `fast-check`, the property library this skill is actually generating tests against.
+Install from the lockfile (`npm ci`): it pins `fast-check` and every other package by integrity hash, so test runs see the same code on every machine.
 
 ## Fixture
 
@@ -49,6 +47,6 @@ An invariant test follows the same `fc.assert(fc.property(<arbitrary>, (value) =
 
 ```bash
 cd fixtures/js-roundtrip
-npm install   # fetches vitest; fast-check/pure-rand are already vendored
+npm ci
 npx vitest run
 ```

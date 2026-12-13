@@ -19,10 +19,6 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
-    # These two are committed under node_modules, which Dependabot does not update. Bump them by hand.
-    ignore:
-      - dependency-name: fast-check
-      - dependency-name: pure-rand
     groups:
       fixture:
         patterns: ['*']
