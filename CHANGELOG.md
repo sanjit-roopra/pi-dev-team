@@ -2,6 +2,13 @@
 
 All notable changes to this package. Each entry is the subject of a commit on the main line, written by `devtools/changelog.py` when the version is bumped. A pull request shows as its title with a link.
 
+## [0.7.0] - 2026-12-14
+
+- Include pi-dynamic-workflows run spend in /spend ([#76](https://github.com/sanjit-roopra/pi-dev-team/pull/76))
+- Bump the fixture group in /skills/property-based-testing/fixtures/js-roundtrip with 2 updates ([#75](https://github.com/sanjit-roopra/pi-dev-team/pull/75))
+- Bump the actions group with 2 updates ([#74](https://github.com/sanjit-roopra/pi-dev-team/pull/74))
+- Set up Dependabot and check CI package installs with safe-chain ([#69](https://github.com/sanjit-roopra/pi-dev-team/pull/69))
+
 ## [0.6.0] - 2026-11-22
 
 - Name the model tiers by size instead of after Claude models ([#68](https://github.com/sanjit-roopra/pi-dev-team/pull/68))
