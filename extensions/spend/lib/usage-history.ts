@@ -10,6 +10,7 @@ import { readdir, stat } from "node:fs/promises";
 import * as path from "node:path";
 import { createInterface } from "node:readline";
 import { sessionSpendByEntry, type SpendRun } from "./session-spend.ts";
+import { listWorkflowRunFiles, readWorkflowRunRecords } from "./workflow-spend.ts";
 
 
 /** One run of spend, with when its session entry was written (the entry's ISO 8601 `timestamp`, as stored). */
@@ -151,6 +152,8 @@ export interface LoadOptions {
 	root: string;
 	/** Entries stamped before this are left out. */
 	since: Date;
+	/** Optional `pi-dynamic-workflows` root holding `projects/<key>/runs/*.json` run records. */
+	workflowRoot?: string;
 	/**
 	 * Called after each file that was read (or failed to be), over the files modified since `since`.
 	 * An error it throws is swallowed: progress display must not be able to fail the load.
@@ -163,41 +166,118 @@ export interface LoadOptions {
 	signal?: AbortSignal;
 }
 
-/**
- * Every run of spend in the saved session files under `root`, with the time of the entry that spent
- * it. A file last modified before `since` cannot hold an entry from after it, so it is never opened.
- * An entry shared by several files (a fork or clone of a session) is counted once, from the first
- * file read: root-level files by name, then each project folder's by name.
- */
-export async function loadSpendHistory({ root, since, onProgress, signal }: LoadOptions): Promise<SpendHistory> {
-	const { files, unlistable } = await listSessionFiles(root);
-	const recentFiles: string[] = [];
-	let unreadable = unlistable;
+async function filterRecentFiles(
+	files: readonly string[],
+	since: Date,
+	signal: AbortSignal | undefined,
+): Promise<{ recent: string[]; unreadable: number; aborted: boolean }> {
+	const recent: string[] = [];
+	let unreadable = 0;
 	for (const file of files) {
-		if (signal?.aborted) return { records: [], unreadable, aborted: true };
+		if (signal?.aborted) return { recent: [], unreadable, aborted: true };
 		try {
-			if ((await stat(file)).mtimeMs >= since.getTime()) recentFiles.push(file);
+			if ((await stat(file)).mtimeMs >= since.getTime()) recent.push(file);
 		} catch (err) {
 			if (!isNotFound(err)) unreadable++;
 		}
 	}
-	const records: SpendRecord[] = [];
+	return { recent, unreadable, aborted: false };
+}
+
+function reportProgress(onProgress: LoadOptions["onProgress"], done: number, total: number): void {
+	try {
+		onProgress?.(done, total);
+	} catch {
+		// a failing progress display must not fail the load
+	}
+}
+
+interface LoadAccum {
+	records: SpendRecord[];
+	seenSessionFiles: Set<string>;
+	unreadable: number;
+	done: number;
+	totalFiles: number;
+}
+
+async function readSessionBatch(
+	files: readonly string[],
+	since: Date,
+	accum: LoadAccum,
+	onProgress: LoadOptions["onProgress"],
+	signal: AbortSignal | undefined,
+): Promise<boolean> {
 	const seenKeys = new Set<string>();
-	for (const [i, file] of recentFiles.entries()) {
-		if (signal?.aborted) return { records, unreadable, aborted: true };
+	for (const file of files) {
+		if (signal?.aborted) return true;
 		try {
 			const fileResult = await readRecords(file, since, seenKeys, signal);
-			if (!fileResult) return { records, unreadable, aborted: true };
-			for (const record of fileResult.records) records.push(record);
+			if (!fileResult) return true;
+			accum.seenSessionFiles.add(path.resolve(file));
+			for (const record of fileResult.records) accum.records.push(record);
 			for (const key of fileResult.entryKeys) seenKeys.add(key);
 		} catch (err) {
-			if (!isNotFound(err)) unreadable++;
+			if (!isNotFound(err)) accum.unreadable++;
 		}
-		try {
-			onProgress?.(i + 1, recentFiles.length);
-		} catch {
-			// a failing progress display must not fail the load
-		}
+		reportProgress(onProgress, ++accum.done, accum.totalFiles);
 	}
-	return { records, unreadable, aborted: false };
+	return false;
+}
+
+async function readWorkflowBatch(
+	files: readonly string[],
+	since: Date,
+	accum: LoadAccum,
+	onProgress: LoadOptions["onProgress"],
+	signal: AbortSignal | undefined,
+): Promise<boolean> {
+	const seenAgentKeys = new Set<string>();
+	for (const file of files) {
+		if (signal?.aborted) return true;
+		try {
+			const wfResult = await readWorkflowRunRecords({ file, since, seenSessionFiles: accum.seenSessionFiles, seenAgentKeys, signal });
+			if (!wfResult) return true;
+			for (const record of wfResult.records) accum.records.push(record);
+			for (const key of wfResult.agentKeys) seenAgentKeys.add(key);
+		} catch (err) {
+			if (!isNotFound(err)) accum.unreadable++;
+		}
+		reportProgress(onProgress, ++accum.done, accum.totalFiles);
+	}
+	return false;
+}
+
+/**
+ * Every run of spend in the saved session files under `root` (and, when `workflowRoot` is given,
+ * `pi-dynamic-workflows` run records under it), with the time of the entry that spent it. A file
+ * last modified before `since` cannot hold an entry from after it, so it is never opened. An entry
+ * shared by several files (a fork or clone of a session) is counted once, from the first file read:
+ * root-level files by name, then each project folder's by name. Workflow agents whose persisted
+ * child session file was already read under `root` are skipped to avoid double-counting.
+ */
+export async function loadSpendHistory({ root, since, workflowRoot, onProgress, signal }: LoadOptions): Promise<SpendHistory> {
+	const { files: sessionFiles, unlistable } = await listSessionFiles(root);
+	const wfListed = workflowRoot ? await listWorkflowRunFiles(workflowRoot) : { files: [], unlistable: 0 };
+	let unreadable = unlistable + wfListed.unlistable;
+
+	const recentSessions = await filterRecentFiles(sessionFiles, since, signal);
+	unreadable += recentSessions.unreadable;
+	if (recentSessions.aborted) return { records: [], unreadable, aborted: true };
+
+	const recentWorkflows = await filterRecentFiles(wfListed.files, since, signal);
+	unreadable += recentWorkflows.unreadable;
+	if (recentWorkflows.aborted) return { records: [], unreadable, aborted: true };
+
+	const accum: LoadAccum = {
+		records: [],
+		seenSessionFiles: new Set(),
+		unreadable,
+		done: 0,
+		totalFiles: recentSessions.recent.length + recentWorkflows.recent.length,
+	};
+	if (await readSessionBatch(recentSessions.recent, since, accum, onProgress, signal)) {
+		return { records: accum.records, unreadable: accum.unreadable, aborted: true };
+	}
+	const aborted = await readWorkflowBatch(recentWorkflows.recent, since, accum, onProgress, signal);
+	return { records: accum.records, unreadable: accum.unreadable, aborted };
 }

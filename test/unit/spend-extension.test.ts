@@ -91,6 +91,15 @@ test("a dev-team dispatch result refreshes the status line with the agents' spen
 	assert.deepEqual(statuses, [["dev-team-ai-credits", "GitHub Copilot: 75.0 AI credits"]]);
 });
 
+test("workflow tool results also refresh the status line", async () => {
+	const { fire } = await loadSpend();
+	for (const toolName of ["workflow", "workflow_control"]) {
+		const { ctx, statuses } = uiCtx([copilotTurn(0.5)]);
+		await fire("tool_result", { toolName }, ctx);
+		assert.deepEqual(statuses, [["dev-team-ai-credits", "GitHub Copilot: 50.0 AI credits"]], toolName);
+	}
+});
+
 test("other tool results leave the status line alone", async () => {
 	const { fire } = await loadSpend();
 	const { ctx, statuses } = uiCtx([copilotTurn(0.5)]);

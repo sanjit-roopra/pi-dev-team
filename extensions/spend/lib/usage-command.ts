@@ -13,10 +13,13 @@ import type { UsageStyle } from "./usage-render.ts";
 import { openUsage, type Scope, type Transition } from "./usage-state.ts";
 import { errorReason, loadFailedMessage, usageSummary } from "./usage-text.ts";
 import { OVERLAY_HEIGHT_PERCENT, UsageView } from "./usage-view.ts";
+import { sessionWorkflowRuns } from "./workflow-spend.ts";
 
 export interface UsageDeps {
 	now(): Date;
 	loadHistory: typeof loadSpendHistory;
+	/** Optional `pi-dynamic-workflows` root for workflow run spend. */
+	workflowRoot?: string;
 	/** Shows text to the user (a notification with a UI, stdout without). */
 	emit(text: string): void;
 }
@@ -35,7 +38,10 @@ export function parseUsageArgs(args: string): { scope: Scope } | { error: string
 	return scope ? { scope } : { error: USAGE_SYNTAX };
 }
 
-const sessionRunsOf = (ctx: ExtensionContext): SpendRun[] => [...sessionSpend(sessionEntries(ctx))];
+const sessionRunsOf = (ctx: ExtensionContext, workflowRoot?: string): SpendRun[] => [
+	...sessionSpend(sessionEntries(ctx)),
+	...(workflowRoot ? sessionWorkflowRuns(ctx, workflowRoot) : []),
+];
 const sessionRootOf = (ctx: ExtensionContext): string => sessionRoot(ctx.sessionManager.getSessionDir());
 
 /**
@@ -66,11 +72,15 @@ function themeStyle(theme: Theme): UsageStyle {
 async function printSummary(ctx: ExtensionContext, scope: Scope, deps: UsageDeps): Promise<void> {
 	const now = deps.now();
 	if (scope === "session") {
-		deps.emit(usageSummary({ scope, breakdown: usageBreakdown(sessionRunsOf(ctx)), now }));
+		deps.emit(usageSummary({ scope, breakdown: usageBreakdown(sessionRunsOf(ctx, deps.workflowRoot)), now }));
 		return;
 	}
 	try {
-		const history = await deps.loadHistory({ root: sessionRootOf(ctx), since: usageMonthStart(now) });
+		const history = await deps.loadHistory({
+			root: sessionRootOf(ctx),
+			since: usageMonthStart(now),
+			...(deps.workflowRoot ? { workflowRoot: deps.workflowRoot } : {}),
+		});
 		const snapshot = monthSnapshot(history, deps.now());
 		deps.emit(usageSummary({ scope, breakdown: snapshot.breakdown, now, month: snapshot }));
 	} catch (err) {
@@ -87,13 +97,18 @@ async function showOverlay(ctx: ExtensionContext, initial: Transition, deps: Usa
 				factoryRan = true;
 				return new UsageView(
 					{
-						sessionRuns: () => sessionRunsOf(ctx),
+						sessionRuns: () => sessionRunsOf(ctx, deps.workflowRoot),
 						now: deps.now,
 						terminalRows: () => tui.terminal.rows,
 						style: themeStyle(theme),
 						requestRender: () => tui.requestRender(),
 						close: () => done(),
-						loadHistory: (options) => deps.loadHistory({ root: sessionRootOf(ctx), ...options }),
+						loadHistory: (options) =>
+							deps.loadHistory({
+								root: sessionRootOf(ctx),
+								...(deps.workflowRoot ? { workflowRoot: deps.workflowRoot } : {}),
+								...options,
+							}),
 					},
 					initial,
 				);
