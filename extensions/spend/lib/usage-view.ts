@@ -25,7 +25,7 @@ export interface UsageViewDeps {
 	/** Closes the overlay. */
 	close(): void;
 	/** Reads this month's spend from the saved sessions; the view cancels it through `signal`. */
-	loadHistory(options: Required<Omit<LoadOptions, "root">>): Promise<SpendHistory>;
+	loadHistory(options: Required<Omit<LoadOptions, "root" | "workflowRoot">>): Promise<SpendHistory>;
 }
 
 /** The overlay component: owns the state, turns keys into transitions, runs the month's load and renders the model. */

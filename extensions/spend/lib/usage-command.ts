@@ -40,7 +40,7 @@ export function parseUsageArgs(args: string): { scope: Scope } | { error: string
 
 const sessionRunsOf = (ctx: ExtensionContext, workflowRoot?: string): SpendRun[] => [
 	...sessionSpend(sessionEntries(ctx)),
-	...sessionWorkflowRuns(ctx, workflowRoot),
+	...(workflowRoot ? sessionWorkflowRuns(ctx, workflowRoot) : []),
 ];
 const sessionRootOf = (ctx: ExtensionContext): string => sessionRoot(ctx.sessionManager.getSessionDir());
 
