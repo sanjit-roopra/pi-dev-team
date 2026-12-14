@@ -85,8 +85,13 @@ export function hasVisibleCredits(credits: number): boolean {
 	return Number(credits.toFixed(FINEST_DIGITS)) > 0;
 }
 
+/** The status line text for a set of runs, or undefined (hidden) while their Copilot credits round to 0.00. */
+export function runsAiCreditsStatus(runs: Iterable<{ model?: string; usage: PiUsage }>): string | undefined {
+	const credits = runsAiCredits(runs);
+	return hasVisibleCredits(credits) ? `GitHub Copilot: ${formatAiCredits(credits)}` : undefined;
+}
+
 /** The status line text, or undefined (hidden) while the session's credits round to 0.00. */
 export function aiCreditsStatus(entries: readonly Record<string, unknown>[]): string | undefined {
-	const credits = sessionAiCredits(entries);
-	return hasVisibleCredits(credits) ? `GitHub Copilot: ${formatAiCredits(credits)}` : undefined;
+	return runsAiCreditsStatus(sessionSpend(entries));
 }
