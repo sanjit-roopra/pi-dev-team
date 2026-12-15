@@ -1,6 +1,6 @@
 {
   "name": "pi-dev-team",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "A team of AI agents for pi: spec, plan, build with tests, review, pull request. Works with every pi provider.",
   "license": "MIT",
   "author": "Sanjit Roopra (https://github.com/sanjit-roopra)",

@@ -2,6 +2,10 @@
 
 All notable changes to this package. Each entry is the subject of a commit on the main line, written by `devtools/changelog.py` when the version is bumped. A pull request shows as its title with a link.
 
+## [0.7.1] - 2026-12-15
+
+- Document pi-dynamic-workflows spend tracking ([#77](https://github.com/sanjit-roopra/pi-dev-team/pull/77))
+
 ## [0.7.0] - 2026-12-14
 
 - Include pi-dynamic-workflows run spend in /spend ([#76](https://github.com/sanjit-roopra/pi-dev-team/pull/76))
