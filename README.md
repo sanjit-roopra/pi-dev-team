@@ -239,6 +239,8 @@ Run `/spend` for a chart of what your sessions cost, for every provider. Local m
 
 In the thread bar, main is `█`, agents are `▓` and overhead is `▒`. Without a terminal UI, `/spend` prints text. The month starts on the 1st at 00:00 UTC.
 
+`/spend` and the GitHub Copilot status line also read `pi-dynamic-workflows` run records under `~/.pi/workflows/projects/`. Workflow agents count in the agents thread and show as `workflow:<name>` per model under By agent. When `PI_CODING_AGENT_DIR` is set, `/spend` reads `$PI_CODING_AGENT_DIR/workflows/projects/` instead.
+
 | Term | Meaning |
 |---|---|
 | USD | The catalog price of pi for the tokens. With a subscription plan, for example a ChatGPT plan, this is not what the plan bills. |
