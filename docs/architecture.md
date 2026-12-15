@@ -466,7 +466,7 @@ The cost meter (`lib/metrics.ts`) runs at each `agent_end` of the session. It ap
 
 The meter writes a row only when `<agentDir>/dev-team/telemetry.json` holds `"enabled": true` (`/telemetry on`) and `DEV_TEAM_COST_METER` is not `off`. `/cost-report`, `cost_meter.py regression|pace` and `/autoship --max-cost-usd` read these rows.
 
-The spend extension reads pi's session entries and the `dev-team-subagent-usage` entries that `dev_team_subagent` writes, and it runs without the dev-team extension. [See where the spend went](../README.md#see-where-the-spend-went) describes `/spend`.
+The spend extension reads pi's session entries, `dev-team-subagent-usage` entries and `pi-dynamic-workflows` run records, and it runs without the dev-team extension. `extensions/spend/lib/workflow-spend.ts` reads `pi-workflow-run-v2` index heads with `.events.jsonl` deltas and legacy single-file JSON run records under `<workflowRoot>/projects/<key>/runs/`. For `/spend session` and the status line, it matches runs by `parentSessionId`, `parentSessionFile` or legacy `sessionId`. The status line refreshes after `dev_team_subagent`, `workflow` and `workflow_control` tool results. For `/spend month`, `loadSpendHistory` skips any workflow agent whose persisted `sessionFile` it already read and counts each replayed `callId` once. [See where the spend went](../README.md#see-where-the-spend-went) describes `/spend`.
 
 ## Autocompact
 
